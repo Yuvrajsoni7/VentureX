@@ -1,60 +1,92 @@
+<div align="center">
+
 # VENTUREX
 
-**A pixel-art startup founder simulator.** Build a company over twelve months, make difficult calls with limited cash, and see how your story ends.
+### Build. Strategize. Survive. Scale.
 
-VENTUREX is a browser game about the messy, human side of building a business. Choose a founder and a starting difficulty, then balance price, hiring, marketing, team health, and cash as unexpected events reshape the plan.
+**A pixel-art startup simulator where every month—and every decision—shapes the company you build.**
+
+[Play VENTUREX](https://venturex-project.vercel.app/) · [View the source](https://github.com/Yuvrajsoni7/VentureX)
+
+</div>
+
+---
+
+## About
+
+VENTUREX puts you in the founder’s seat for a high-stakes, twelve-month startup journey. Balance cash, pricing, marketing, and team capacity while unexpected events test your plans. Grow carefully, take a calculated risk, or push too hard: the business responds to the choices you make, and the year ends with one of six possible outcomes.
+
+Designed as an approachable business simulation, VENTUREX turns startup trade-offs into a story you can play, explore, and learn from.
+
+## The founder’s year
+
+1. **Choose your founder and difficulty.** Start with a different level of cash and monthly costs.
+2. **Plan each month.** Set your price, adjust your team, and choose a marketing budget.
+3. **Respond to what happens.** Events bring opportunities and setbacks, with choices that can have lasting effects.
+4. **Build the company.** Manage loans, salaries, office upgrades, an accountant, and an online storefront.
+5. **Review the outcome.** Follow your forecasts and monthly analytics, read your journal, then see your ending and post-mortem report.
+
+## Features
+
+- A complete, replayable twelve-month business simulation.
+- Three difficulty modes and selectable founders.
+- Monthly decisions for pricing, hiring, and marketing.
+- Story events, rival pressure, and choices with business consequences.
+- Cash-flow management, a one-time emergency loan, and optional finance support.
+- Individual employee salary adjustments and expandable offices.
+- An optional online storefront with domain choices.
+- Live forecasts, business analytics, a decision journal, and an end-of-year report.
+- Six animated, pixel-inspired endings with distinct scenes and outcomes.
+- Browser-based progress and sound settings saved locally.
+
+## How it is built
+
+VENTUREX is a static browser game made with HTML, CSS, and vanilla JavaScript. It has no application framework, package installation, build step, or server-side database.
+
+| File | Responsibility |
+| --- | --- |
+| `index.html` | Game screens, styling, responsive layout, and canvas elements |
+| `app.js` | Interface, player input, rendering, charts, audio, and local saves |
+| `engine.js` | Business rules, monthly forecasts, events, state updates, and endings |
+| `endings.js` | Canvas animations for the six end states |
+| `engine.test.js` | Checks for simulation rules and example strategies |
+
+The interface sends a monthly plan to the simulation engine. The engine calculates the results and updates the game state; the interface then presents the new numbers, story events, and decisions. The ending renderer brings the final outcome to life.
 
 ## Run locally
 
-1. Clone or download this repository.
-2. Open `index.html` in a modern browser.
+You can open `index.html` directly in a modern browser. To serve it locally instead:
 
-For a local web server, run `python -m http.server 4173` from the project directory and visit `http://localhost:4173`.
+```sh
+python -m http.server 4173
+```
 
-There is no build step, package installation, or backend service. The game saves progress in the browser's local storage.
-
-## What you can do
-
-- Play a twelve-month business story with branching events and six possible endings.
-- Pick a founder and choose between three difficulty settings.
-- Set prices, grow the team, and plan marketing each month.
-- Respond to business events, borrow once from the bank, and invest in an accountant or online store.
-- Raise individual employee salaries, improve team performance, and move into larger offices.
-- Review forecasts, monthly analytics, a decision journal, and a final post-mortem report.
-- Explore animated pixel-art scenes, character moments, and a soundtrack of synthesized sound effects.
-
-## Project structure
-
-| File | Purpose |
-| --- | --- |
-| `index.html` | Game screens, layout, styles, and responsive presentation |
-| `app.js` | Browser interface, interactions, charts, persistence, and sound |
-| `engine.js` | Deterministic simulation rules, events, endings, and forecasts |
-| `endings.js` | Animated pixel-style canvas scenes for the six endings |
-| `engine.test.js` | Simulation and strategy checks |
-
-The simulation engine is kept separate from the browser interface so its business rules can be reasoned about independently.
+Then visit [http://localhost:4173](http://localhost:4173). Run the command from the project directory. No dependencies need to be installed.
 
 ## Checks
 
-The engine checks use Node.js and have no third-party dependencies:
+The simulation checks use Node.js and have no third-party dependencies:
 
 ```sh
 node engine.test.js
 ```
 
-JavaScript syntax can also be checked with:
+## Deploy
 
-```sh
-node --check app.js
-node --check engine.js
-node --check endings.js
-```
+The live game is hosted at [venturex-project.vercel.app](https://venturex-project.vercel.app/). To deploy your own copy, import this repository into Vercel as a static site. Choose **Other** as the framework preset, use the repository root, and leave the build command and output directory empty.
 
-## Deploy to Vercel
+## Notes
 
-Import this repository into Vercel as a static site. Use the repository root (`.`) as the root directory, select **Other** as the framework preset, and leave the build command and output directory empty. Vercel can serve `index.html` and the JavaScript files directly; no build configuration is needed.
+- Game progress and sound preferences are stored in the current browser. They do not sync across devices.
+- Google Fonts load when a network connection is available; system fonts provide fallbacks.
+- **License:** This repository does not currently include a license. Please contact the project team before reusing or distributing the code.
 
-## Browser notes
+---
 
-VENTUREX works in current desktop and mobile browsers. Google Fonts are loaded from Google Fonts when a network connection is available; system fonts are used as fallbacks. Game progress and sound preference are stored locally in the browser and do not sync between devices.
+<div align="center">
+
+**VENTUREX**<br>
+Build smart. Take risks. Survive the market.
+
+</div>
+
