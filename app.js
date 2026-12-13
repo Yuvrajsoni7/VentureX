@@ -582,6 +582,10 @@ function menu() {
 // ---------- wiring ----------
 function boot(data) {
   $('#setup-form').addEventListener('submit', e => { e.preventDefault(); Sfx.play('click'); startNew(); });
+  $('#btn-google-signin').addEventListener('click', () => {
+    Sfx.play('click');
+    toast('Google sign-in is not connected yet. OAuth and cloud saves need to be configured first.');
+  });
   $('#btn-continue').onclick = () => { Sfx.play('click'); resume(); };
   $$('.tab').forEach(b => { b.onclick = () => { Sfx.play('click'); setTab(b.dataset.tab); }; });
   $('#rg-price').addEventListener('input', e => { G.dec.price = +e.target.value; live(); });
