@@ -581,7 +581,29 @@ function menu() {
 
 // ---------- wiring ----------
 function boot(data) {
-  $('#setup-form').addEventListener('submit', e => { e.preventDefault(); Sfx.play('click'); startNew(); });
+  const titleScene = $('.title-office-scene');
+  if (titleScene) {
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const resetDepth = () => {
+      ['far', 'mid', 'near'].forEach(layer => {
+        titleScene.style.setProperty(`--${layer}-x`, '0px');
+        titleScene.style.setProperty(`--${layer}-y`, '0px');
+      });
+    };
+    titleScene.addEventListener('pointermove', e => {
+      if (calm || e.pointerType === 'touch') return;
+      const r = titleScene.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5;
+      const y = (e.clientY - r.top) / r.height - .5;
+      titleScene.style.setProperty('--far-x', `${-x * 5}px`);
+      titleScene.style.setProperty('--far-y', `${-y * 4}px`);
+      titleScene.style.setProperty('--mid-x', `${x * 8}px`);
+      titleScene.style.setProperty('--mid-y', `${y * 6}px`);
+      titleScene.style.setProperty('--near-x', `${x * 12}px`);
+      titleScene.style.setProperty('--near-y', `${y * 9}px`);
+    });
+    titleScene.addEventListener('pointerleave', resetDepth);
+  }  $('#setup-form').addEventListener('submit', e => { e.preventDefault(); Sfx.play('click'); startNew(); });
   $('#btn-google-signin').addEventListener('click', () => {
     Sfx.play('click');
     toast('Google sign-in is not connected yet. OAuth and cloud saves need to be configured first.');
