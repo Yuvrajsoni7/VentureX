@@ -22,7 +22,19 @@ const Sfx = (function () {
     get on() { return on; }
   };
 })();
-document.addEventListener('click', e => { if (e.target.closest('button')) Sfx.play('click'); }, true);
+let cursorClickTimer = 0;
+document.addEventListener('click', e => {
+  if (!e.target.closest?.('button')) return;
+  Sfx.play('click');
+  const cursor = $('#game-cursor');
+  if (cursor && document.body.classList.contains('has-game-cursor')) {
+    cursor.classList.remove('pressed');
+    void cursor.offsetWidth;
+    cursor.classList.add('pressed');
+    clearTimeout(cursorClickTimer);
+    cursorClickTimer = setTimeout(() => cursor.classList.remove('pressed'), 340);
+  }
+}, true);
 
 // ---------- icons ----------
 const ICON = {
@@ -581,7 +593,71 @@ function menu() {
 
 // ---------- wiring ----------
 function boot(data) {
+  const gameCursor = $('#game-cursor');
+  const finePointer = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const reducedMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (gameCursor && finePointer && !reducedMotion) {
+    let cursorFrame = 0, pointerPoint = null;
+    const drawCursor = () => {
+      cursorFrame = 0;
+      if (!pointerPoint) return;
+      gameCursor.style.setProperty('--cursor-x', `${pointerPoint.x}px`);
+      gameCursor.style.setProperty('--cursor-y', `${pointerPoint.y}px`);
+    };
+    document.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      pointerPoint = { x: e.clientX, y: e.clientY };
+      document.body.classList.add('has-game-cursor');
+      gameCursor.classList.remove('offscreen');
+      if (!cursorFrame) cursorFrame = requestAnimationFrame(drawCursor);
+    }, { passive: true });
+    document.addEventListener('pointerover', e => {
+      const target = e.target.closest?.('button,a,[role="button"],.difficulty-card,input[type="range"],select');
+      const textTarget = e.target.closest?.('input:not([type="range"]):not([type="radio"]):not([type="checkbox"]),textarea,[contenteditable="true"]');
+      gameCursor.classList.toggle('is-action', !!target);
+      gameCursor.classList.toggle('is-text', !!textTarget);
+    }, true);
+    window.addEventListener('pointerleave', () => gameCursor.classList.add('offscreen'));
+    window.addEventListener('pointerenter', () => gameCursor.classList.remove('offscreen'));
+  }
+  const titleScene = $('.title-office-scene');
+  if (titleScene) {
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let pointerFrame = 0, pointerPoint = null;
+    const paintDepth = () => {
+      pointerFrame = 0;
+      if (!pointerPoint) return;
+      const r = titleScene.getBoundingClientRect();
+      const x = (pointerPoint.x - r.left) / r.width - .5;
+      const y = (pointerPoint.y - r.top) / r.height - .5;
+      titleScene.style.setProperty('--far-x', `${-x * 3}px`);
+      titleScene.style.setProperty('--far-y', `${-y * 2}px`);
+      titleScene.style.setProperty('--mid-x', `${x * 5}px`);
+      titleScene.style.setProperty('--mid-y', `${y * 4}px`);
+      titleScene.style.setProperty('--near-x', `${x * 7}px`);
+      titleScene.style.setProperty('--near-y', `${y * 5}px`);
+    };
+    const resetDepth = () => {
+      pointerPoint = null;
+      if (pointerFrame) cancelAnimationFrame(pointerFrame);
+      pointerFrame = 0;
+      ['far', 'mid', 'near'].forEach(layer => {
+        titleScene.style.setProperty(`--${layer}-x`, '0px');
+        titleScene.style.setProperty(`--${layer}-y`, '0px');
+      });
+    };
+    titleScene.addEventListener('pointermove', e => {
+      if (calm || e.pointerType === 'touch') return;
+      pointerPoint = { x: e.clientX, y: e.clientY };
+      if (!pointerFrame) pointerFrame = requestAnimationFrame(paintDepth);
+    });
+    titleScene.addEventListener('pointerleave', resetDepth);
+  }
   $('#setup-form').addEventListener('submit', e => { e.preventDefault(); Sfx.play('click'); startNew(); });
+  $('#btn-google-signin').addEventListener('click', () => {
+    Sfx.play('click');
+    toast('Google sign-in is not connected yet. OAuth and cloud saves need to be configured first.');
+  });
   $('#btn-continue').onclick = () => { Sfx.play('click'); resume(); };
   $$('.tab').forEach(b => { b.onclick = () => { Sfx.play('click'); setTab(b.dataset.tab); }; });
   $('#rg-price').addEventListener('input', e => { G.dec.price = +e.target.value; live(); });
