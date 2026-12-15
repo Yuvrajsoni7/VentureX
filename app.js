@@ -110,9 +110,37 @@ const AVATARS = [
 // ---------- state ----------
 const G = { state: null, dec: { price: 500, hires: 0, marketing: 50000 }, tab: 'office', busy: false, shownCash: 0 };
 const SAVE = 'venturex.save.v1';
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ state: G.state, dec: G.dec })); } catch (e) { /* ignore */ } }
-function loadSave() { try { const j = JSON.parse(localStorage.getItem(SAVE) || 'null'); return j && j.state && j.state.v === 1 ? j : null; } catch (e) { return null; } }
-function clearSave() { try { localStorage.removeItem(SAVE); } catch (e) { /* ignore */ } }
+const Cloud = window.VentureXCloud;
+let cloudSaveWarningShown = false;
+function save() {
+  const data = { state: G.state, dec: G.dec };
+  try { localStorage.setItem(SAVE, JSON.stringify(data)); } catch (e) { /* ignore */ }
+  if (Cloud) Cloud.save(data).catch(e => {
+    console.error('Could not save VentureX progress to the cloud:', e);
+    if (!cloudSaveWarningShown) { cloudSaveWarningShown = true; toast('Cloud save failed. Your progress is still saved on this device.', 'bad'); }
+  });
+}
+function loadSave() {
+  if (Cloud?.user && Cloud.ready) return Cloud.saveData;
+  try { const j = JSON.parse(localStorage.getItem(SAVE) || 'null'); return j && j.state && j.state.v === 1 ? j : null; } catch (e) { return null; }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE); } catch (e) { /* ignore */ }
+  if (Cloud) Cloud.clearSave().catch(e => console.error('Could not clear the VentureX cloud save:', e));
+}
+
+function updateSignInButton() {
+  const button = $('#btn-google-signin'), note = $('.google-signin-note');
+  if (!button || !Cloud) return;
+  const label = $('span', button);
+  if (Cloud.user) {
+    if (label) label.textContent = 'Sign out';
+    if (note) note.textContent = Cloud.ready ? `Signed in as ${Cloud.user.email || 'Google account'} · cloud saves are on` : 'Signed in, but cloud saves could not be reached. Reload to try again.';
+  } else {
+    if (label) label.textContent = 'Sign in with Google';
+    if (note) note.textContent = 'Sign in to save your progress and continue anytime';
+  }
+}
 
 // ---------- screens / modal / toast ----------
 function show(id) {
@@ -210,6 +238,7 @@ const Charts = (function () {
 // ---------- title and story ----------
 function showTitle() {
   show('scr-title');
+  updateSignInButton();
   const sv = loadSave(); $('#btn-continue').hidden = !(sv && sv.state.phase !== 'ended');
 }
 function showAvatarPicker() {
@@ -654,9 +683,18 @@ function boot(data) {
     titleScene.addEventListener('pointerleave', resetDepth);
   }
   $('#setup-form').addEventListener('submit', e => { e.preventDefault(); Sfx.play('click'); startNew(); });
-  $('#btn-google-signin').addEventListener('click', () => {
+  $('#btn-google-signin').addEventListener('click', async () => {
     Sfx.play('click');
-    toast('Google sign-in is not connected yet. OAuth and cloud saves need to be configured first.');
+    try {
+      if (Cloud?.user) {
+        await Cloud.signOut();
+        updateSignInButton();
+        showTitle();
+        toast('Signed out. Your local save remains on this device.', 'good');
+      } else {
+        await Cloud?.signIn();
+      }
+    } catch (e) { toast(e.message || 'Google sign-in failed. Please try again.', 'bad'); }
   });
   $('#btn-continue').onclick = () => { Sfx.play('click'); resume(); };
   $$('.tab').forEach(b => { b.onclick = () => { Sfx.play('click'); setTab(b.dataset.tab); }; });
@@ -673,6 +711,11 @@ function boot(data) {
 try {
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => ({ state: G.state, dec: G.dec, screen: !$('#scr-game').hidden ? 'game' : 'title' }));
-  const start = d => boot(d);
+  const start = async d => {
+    const result = await Cloud?.initialize();
+    boot(d);
+    updateSignInButton();
+    if (result?.error) toast('Could not connect to cloud saves. You can still play on this device.', 'bad');
+  };
   if (hot && typeof hot.ready === 'function') hot.ready(start); else start((hot && hot.data) || {});
 } catch (e) { boot({}); }

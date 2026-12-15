@@ -38,15 +38,17 @@ Designed as an approachable business simulation, VENTUREX turns startup trade-of
 - Live forecasts, business analytics, a decision journal, and an end-of-year report.
 - Six animated, pixel-inspired endings with distinct scenes and outcomes.
 - Browser-based progress and sound settings saved locally.
+- Optional Google sign-in with progress synced to a private Supabase save row.
 
 ## How it is built
 
-VENTUREX is a static browser game made with HTML, CSS, and vanilla JavaScript. It has no application framework, package installation, build step, or server-side database.
+VENTUREX is a static browser game made with HTML, CSS, and vanilla JavaScript. It has no application framework, package installation, or build step. Supabase provides Google sign-in and per-user cloud saves; local browser saves remain available when a player is signed out.
 
 | File | Responsibility |
 | --- | --- |
 | `index.html` | Game screens, styling, responsive layout, and canvas elements |
 | `app.js` | Interface, player input, rendering, charts, audio, and local saves |
+| `supabase-client.js` | Supabase browser client, Google sign-in, and per-user cloud saves |
 | `engine.js` | Business rules, monthly forecasts, events, state updates, and endings |
 | `endings.js` | Canvas animations for the six end states |
 | `engine.test.js` | Checks for simulation rules and example strategies |
@@ -78,6 +80,7 @@ The live game is hosted at [venturex-project.vercel.app](https://venturex-projec
 ## Notes
 
 - Game progress and sound preferences are stored in the current browser. They do not sync across devices.
+- Cloud saves require the Supabase project, `game_saves` table with row-level security, and Google OAuth provider to be configured. `supabase-client.js` contains the public project URL and publishable key; never add a Supabase secret/service-role key or Google client secret to frontend files.
 - Google Fonts load when a network connection is available; system fonts provide fallbacks.
 - **License:** This repository does not currently include a license. Please contact the project team before reusing or distributing the code.
 
