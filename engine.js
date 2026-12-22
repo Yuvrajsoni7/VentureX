@@ -260,7 +260,7 @@ function simulate(s, d) {
 function preview(s, d) { return simulate(s, sanitize(s, d)); }
 function priceCurve(s, d) {
   const out = [], L = C.limits, base = sanitize(s, d);
-  for (let p = L.priceMin; p <= L.priceMax; p += 20) { const r = simulate(s, { ...base, price: p }); out.push({ price: p, demand: r.demand, revenue: r.revenue, profit: r.profit, sold: r.unitsSold }); }
+  for (let p = L.priceMin; p <= L.priceMax; p += L.priceStep) { const r = simulate(s, { ...base, price: p }); out.push({ price: p, demand: r.demand, revenue: r.revenue, profit: r.profit, sold: r.unitsSold }); }
   return out;
 }
 

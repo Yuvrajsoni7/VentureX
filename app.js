@@ -285,6 +285,12 @@ function setTab(t) {
   if (t === 'journal') renderJournal();
 }
 
+function hudTrend(id, values) {
+  const w=112,h=25,lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
+  const pts=values.map((v,i)=>[values.length===1?5:5+i*(w-10)/(values.length-1),span? h-4-(v-lo)/span*(h-8):h/2]);
+  const path=pts.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' '), last=pts[pts.length-1];
+  $(`#${id}`).innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="trend-guide" d="M0 ${h-3}H${w}"/>${values.length>1?`<path class="trend-area" d="${path} L${last[0]} ${h-3} L${pts[0][0]} ${h-3} Z"/><path class="trend-line" d="${path}"/>`:''}<circle cx="${last[0]}" cy="${last[1]}" r="3"/></svg><small>${values.length>1?'Monthly history':'Opening level'}</small>`;
+}
 function hud() {
   const s = G.state, E = Engine, h = E.health(s);
   $('#hud-company').textContent = s.company;
@@ -294,6 +300,9 @@ function hud() {
   tween($('#st-cash'), G.shownCash, s.cash, v => inrc(v), 700); G.shownCash = s.cash;
   $('#st-cash').parentElement.classList.toggle('bad', s.cash < 300000);
   $('#st-aw').textContent = pct(s.awareness); $('#st-team').textContent = s.employees;
+  hudTrend('trend-cash',[...s.history.map(x=>x.cash),s.cash]);
+  hudTrend('trend-aw',[...s.history.map(x=>x.awareness),s.awareness]);
+  hudTrend('trend-team',[...s.history.map(x=>x.employees),s.employees]);
   const mor = Math.round(s.morale); $('#st-morale').textContent = mor; $('#bar-morale').style.width = mor + '%'; $('#bar-morale').className = mor < 35 ? 'bad' : mor < 60 ? 'mid' : 'good';
   $('#st-health').textContent = h; $('#bar-health').style.width = h + '%'; $('#bar-health').className = h < 35 ? 'bad' : h < 60 ? 'mid' : 'good';
   updateRunway(s, Engine.preview(s, G.dec));
@@ -304,6 +313,9 @@ function updateRunway(s, forecast) {
   $('#st-runway').textContent = runway >= 12 ? '12+ mo' : `${runway.toFixed(1)} mo`;
   $('#runway-note').textContent = runway < 2 ? 'critical · protect cash' : runway < 4 ? 'tight · watch every spend' : 'at current burn rate';
   $('#st-runway').parentElement.classList.toggle('bad', runway < 2);
+  const segments=$('#runway-segments');
+  if(!segments.childElementCount) segments.innerHTML=Array.from({length:12},()=>'<i></i>').join('');
+  [...segments.children].forEach((el,i)=>{el.className=i<Math.ceil(runway)?(runway<2?'critical':runway<4?'tight':'filled'):'';});
 }
 
 function renderGame(first) {
@@ -357,23 +369,40 @@ function renderCrew(s) {
   $('#office-sprint').textContent = ['Get the prototype into real hands.','Turn early reviews into repeat orders.','Keep the team steady through monsoon.','Beat SipSprint on trust, not price.','Ship the Diwali batch before the lights go up.','Make the investor believe in the next year.','Keep quality high while orders climb.','Choose what kind of company this becomes.','Make every rupee in the ledger count.','Find a reason for customers to return.','Close the books without losing the team.','Write the last page of this first year.'][s.month - 1];
   $('#office-orders').textContent = `${r.demand.toLocaleString('en-IN')} customers in the forecast · ${inrc(r.revenue)} projected sales`;
   $('#office-capacity').textContent = `${r.capacity.toLocaleString('en-IN')} units`;
-  $('#office-demand').textContent = `${r.unitsSold.toLocaleString('en-IN')} / ${r.demand.toLocaleString('en-IN')}`;
+  $('#office-demand').textContent = `${r.regularSold.toLocaleString('en-IN')} / ${r.demand.toLocaleString('en-IN')}`;
+  const served=Math.min(100,100*r.regularSold/Math.max(1,r.demand));
+  $('#office-order-bar').style.width=`${served}%`;
+  $('#office-order-bar').className=served<85?'strained':'';
+  $('#office-order-note').textContent=r.lostSales>0?`${r.lostSales.toLocaleString('en-IN')} regular orders may wait`:'All regular demand fits this plan';
+  $('#office-seats').innerHTML=Array.from({length:office.capacity},(_,i)=>`<i class="${i<r.employees?'occupied':''}"></i>`).join('');
   $('#office-morale-label').textContent = `${Math.round(r.morale)}%`;
   $('#office-morale-bar').style.width = `${r.morale}%`;
   $('#office-morale-bar').className = r.morale < 35 ? 'low' : r.morale < 60 ? 'mid' : '';
   const [mission, tip] = r.cash < 0 ? ['Cash emergency','This plan ends below zero. Reduce the burn or request the emergency loan.'] : r.lostSales > 50 ? ['Orders are outrunning the team',`${r.lostSales.toLocaleString('en-IN')} customers may have to wait. Balance headcount with demand.`] : r.profit < 0 ? ['Protect the runway','The forecast is in the red. Check your price, ads and team costs before closing the month.'] : ['A steady month is a good month','The team has room to build. Keep an eye on cash while awareness grows.'];
   $('#office-mission-title').textContent = mission;
   $('#office-mission').textContent = tip;
-  $('#office-tip').textContent = `A small team, finding its rhythm in month ${s.month}.`;
+  $('.pulse-title').dataset.tone=r.cash<0?'bad':r.lostSales>50||r.profit<0?'warn':'good';
+  $('#office-tip').textContent = 'Tap a teammate to hear their read from the floor.';
   const cast = $('#room-cast');
   cast.classList.toggle('crowded', count > 12);
   cast.dataset.office = office.id;
   const crewSprite=[4,2,0,3,1,5];
   cast.innerHTML = Array.from({length:count},(_,i)=>employeeAt(i)).map((p, i) => `<button class="room-person" type="button" data-crew-index="${i}" style="--slot:${i};--shirt:${['#ef82b2','#9c78e6','#63cdb9','#f1b35e','#7aa7e6','#c579d1'][i%6]}"><span class="room-talk">${esc(p.quirk)}</span><span class="workstation"><span class="sprite-wrap">${pixelSprite(crewSprite[i%crewSprite.length])}</span><i class="workstation-desk"><b></b></i></span><b>${esc(p.name.split(' ')[0])}</b><small>${esc(p.role)}</small></button>`).join('');
-  $$('.room-person[data-crew-index]').forEach(b => { b.onclick = () => { const p=employeeAt(+b.dataset.crewIndex); const bubble=$('.room-talk',b); $$('.room-talk.show').forEach(open=>{clearTimeout(open._timer);open.classList.remove('show');}); bubble.classList.add('show'); clearTimeout(bubble._timer); bubble._timer=setTimeout(()=>bubble.classList.remove('show'),5000); $('#office-tip').textContent=`${p.name} · ${p.role}`; }; });
+  $$('.room-person[data-crew-index]').forEach(b => { b.onclick = () => { const p=employeeAt(+b.dataset.crewIndex); const bubble=$('.room-talk',b); $$('.room-talk.show').forEach(open=>{clearTimeout(open._timer);open.classList.remove('show');}); bubble.classList.add('show'); clearTimeout(bubble._timer); bubble._timer=setTimeout(()=>bubble.classList.remove('show'),5000); $('#office-tip').textContent=`${p.name} · ${p.role} — ${p.quirk}`; }; });
   $('#office-room-company').onclick=()=>openRoster();
   const move=$('#btn-office-move'); move.onclick=moveOffice; move.disabled=!C.offices[C.offices.findIndex(o=>o.id===office.id)+1]||s.phase!=='decide';
   $('#btn-roster').onclick=openRoster; $('#btn-news').onclick=openNews;
+}
+// Small pixel illustrations give each service card a recognizable scene.
+function serviceArt(box, kind) {
+  const scenes={
+    bank:`<path fill="#785574" d="M20 44h78v6H20zM27 38h64v6H27z"/><path fill="#e4ae78" d="M30 21h55v5H30zM26 18l32-13 32 13zM35 27h8v11h-8zm16 0h8v11h-8zm16 0h8v11h-8z"/><path fill="#ffe2a6" d="M33 17l25-10 25 10z"/><path fill="#e9bc79" d="M124 36h27v5h-27zm0 6h27v5h-27zm31-15h27v5h-27zm0 6h27v5h-27zm0 6h27v5h-27z"/>`,
+    ca:`<path fill="#694c86" d="M25 10h54v42H25zM98 20h91v30H98z"/><path fill="#c0b7fa" d="M29 7h47v41H29z"/><path fill="#705894" d="M36 15h32v3H36zm0 8h32v3H36zm0 8h22v3H36zm0 8h13v3H36z"/><path fill="#a8a9f3" d="M105 36h12v10h-12zm18-8h12v18h-12zm18 3h12v15h-12zm18-11h12v26h-12z"/><path fill="#e1dcff" d="M105 34h12v3h-12zm18-8h12v3h-12zm36-8h12v3h-12z"/>`,
+    web:`<path fill="#356e70" d="M24 9h170v42H24z"/><path fill="#89d9c4" d="M20 5h170v42H20z"/><path fill="#243c53" d="M24 15h162v28H24z"/><path fill="#446d78" d="M24 9h162v5H24z"/><path fill="#ffccae" d="M29 10h3v3h-3zm6 0h3v3h-3z"/><path fill="#73c9b6" d="M35 21h40v16H35zm51 0h63v4H86zm0 8h82v3H86zm0 6h50v3H86z"/>`,
+    team:`<path fill="#744567" d="M19 45h178v5H19z"/><path fill="#f1a4ca" d="M32 28h30v17H32zm50 0h30v17H82zm50 0h30v17h-30z"/><path fill="#ffd3ab" d="M37 14h20v15H37zm50 0h20v15H87zm50 0h20v15h-20z"/><path fill="#64425c" d="M35 10h24v8H35zm50 0h24v8H85zm50 0h24v8h-24z"/><path fill="#fff0ce" d="M175 14h18v4h-18zm7-7h4v18h-4z"/>`
+  };
+  const heading=box.querySelector('h3');
+  if(heading) heading.insertAdjacentHTML('afterend',`<div class="service-art art-${kind}" aria-hidden="true"><svg viewBox="0 0 220 58" shape-rendering="crispEdges">${scenes[kind]}</svg></div>`);
 }
 function renderLoan(s) {
   const box = $('#loan-card');
@@ -384,6 +413,7 @@ function renderLoan(s) {
     box.innerHTML = `<p class="eyebrow">BANK OF VENTURE VALLEY</p><h3>Need a little breathing room?</h3><p>Borrow ${inr(C.loan.amount)} once. Repay ${inr(C.loan.payment)} each month for ${C.loan.months} months (${inr(C.loan.payment * C.loan.months)} total).</p><button class="sm loan-button" id="btn-loan" type="button" ${s.phase !== 'decide' ? 'disabled' : ''}>Request emergency loan</button>`;
     $('#btn-loan').onclick = confirmLoan;
   }
+  serviceArt(box,'bank');
 }
 
 function confirmLoan() {
@@ -394,6 +424,7 @@ function renderManagement(s) {
   $('#accountant-card').innerHTML=s.accountant?`<p class="eyebrow">FINANCE DESK</p><h3>CA on the books</h3><p>Profit forecasts unlocked · ${inr(C.accountant.monthly)} monthly.</p>`:`<p class="eyebrow">FINANCE DESK</p><h3>Hire a CA</h3><p>${inr(C.accountant.setup)} setup · ${inr(C.accountant.monthly)}/mo.</p><button class="sm" id="btn-ca" ${s.phase!=='decide'?'disabled':''}>Bring in a CA</button>`;
   $('#website-card').innerHTML=s.website?`<p class="eyebrow">ONLINE STORE</p><h3>${esc(s.website.name)}.${esc(s.website.domain)}</h3><p>Your shop is live. Online reach is growing.</p>`:`<p class="eyebrow">ONLINE STORE</p><h3>Take Ecell online</h3><p>Build a small storefront · ₹45,000.</p><button class="sm" id="btn-web" ${s.phase!=='decide'?'disabled':''}>Build website</button>`;
   $('#salary-card').innerHTML=`<p class="eyebrow">TEAM CARE</p><h3>Individual pay</h3><p>Review each teammate’s pay and performance.</p><button class="sm" id="btn-raise" ${s.phase!=='decide'?'disabled':''}>Review salaries</button>`;
+  serviceArt($('#accountant-card'),'ca'); serviceArt($('#website-card'),'web'); serviceArt($('#salary-card'),'team');
   if($('#btn-ca')) $('#btn-ca').onclick=()=>confirmAction('Hire a chartered accountant?',`Setup ${inr(C.accountant.setup)} and ${inr(C.accountant.monthly)} each month. Profit forecasts unlock after hiring.`,()=>Engine.hireAccountant(G.state));
   if($('#btn-web')) $('#btn-web').onclick=openWebsiteSetup;
   if($('#btn-raise')) $('#btn-raise').onclick=openSalaryManagement;
@@ -409,6 +440,48 @@ function openSalaryManagement() {
   $('#salary-person').onchange=update;$('#salary-amount').oninput=update;update();$('#salary-back').onclick=closeModal;$('#salary-confirm').onclick=()=>{try{s.employeeRaises=s.employeeRaises||{};const i=+$('#salary-person').value,amount=+$(`#salary-amount`).value;G.state=Engine.raiseEmployeeSalary(G.state,i,amount);save();closeModal();renderGame();toast(`${people[i].name} received a raise.`,'good');}catch(e){toast(e.message,'bad');}};
 }
 function openNews() { const s=G.state; modal(`<p class="eyebrow">CITYWIRE · NEWS AND COMMENTS</p><h2>What the city is saying</h2><article class="news-note"><small>MONTHLY HEADLINE</small><p>${esc(monthHeadline(s))}</p></article><article class="news-note"><small>CUSTOMER VOICE</small><p>${esc(monthReview(s))}</p></article><div class="actions"><button class="btn" id="news-close">Back to office</button></div>`); $('#news-close').onclick=closeModal; }
+// Draw the price lab using actual prices, so the zero line and crossings share the same scale.
+function priceLabChart(points, selected, best) {
+  const w=620, h=290, p={l:78,r:20,t:25,b:48}, x0=points[0].price, x1=points[points.length-1].price;
+  const min=Math.min(0,...points.map(c=>c.profit)), max=Math.max(0,...points.map(c=>c.profit));
+  const raw=Math.max(1000,(max-min)/4), mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const step=[1,2,2.5,5,10].map(n=>n*mag).find(n=>n>=raw)||10*mag;
+  const lo=Math.floor(min/step)*step, hi=Math.max(lo+step,Math.ceil(max/step)*step);
+  const X=v=>p.l+(v-x0)/(x1-x0)*(w-p.l-p.r), Y=v=>h-p.b-(v-lo)/(hi-lo)*(h-p.t-p.b);
+  const line=points.map((c,i)=>`${i?'L':'M'}${X(c.price).toFixed(2)},${Y(c.profit).toFixed(2)}`).join(' ');
+  const area=`${line} L${X(x1)},${Y(0)} L${X(x0)},${Y(0)} Z`;
+  const crossings=[];
+  points.forEach((c,i)=>{
+    if(c.profit===0 && (i===0 || points[i-1].profit!==0)) crossings.push(c.price);
+    if(i && c.profit*points[i-1].profit<0) {
+      const a=points[i-1]; crossings.push(a.price+(c.price-a.price)*(-a.profit)/(c.profit-a.profit));
+    }
+  });
+  let svg=`<svg class="price-lab-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Projected monthly profit by selling price. ${crossings.length?'Break-even crossing at approximately '+crossings.map(v=>inr(Math.round(v))).join(' and '):'No break-even crossing in this price range.'}"><defs><clipPath id="lab-positive"><rect x="${p.l}" y="${p.t}" width="${w-p.l-p.r}" height="${Math.max(0,Y(0)-p.t)}"/></clipPath><clipPath id="lab-negative"><rect x="${p.l}" y="${Y(0)}" width="${w-p.l-p.r}" height="${h-p.b-Y(0)}"/></clipPath></defs>`;
+  for(let v=lo;v<=hi+step/100;v+=step) svg+=`<line class="lab-grid" x1="${p.l}" x2="${w-p.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lab-tick" x="${p.l-9}" y="${Y(v)+4}" text-anchor="end">${esc(inrc(v))}</text>`;
+  for(let i=0;i<=4;i++){const v=x0+(x1-x0)*i/4;svg+=`<line class="lab-grid vertical" x1="${X(v)}" x2="${X(v)}" y1="${p.t}" y2="${h-p.b}"/><text class="lab-tick" x="${X(v)}" y="${h-p.b+19}" text-anchor="middle">${esc(inr(v))}</text>`;}
+  svg+=`<path d="${area}" class="lab-profit-fill" clip-path="url(#lab-positive)"/><path d="${area}" class="lab-loss-fill" clip-path="url(#lab-negative)"/><line class="lab-zero" x1="${p.l}" x2="${w-p.r}" y1="${Y(0)}" y2="${Y(0)}"/><path d="${line}" class="lab-line"/>`;
+  crossings.forEach(v=>{const x=X(v),y=Y(0);svg+=`<g class="lab-break"><title>Break-even near ${esc(inr(Math.round(v)))}</title><path d="M${x},${y-7} l7,7 -7,7 -7,-7 Z"/><text x="${Math.max(p.l+29,Math.min(w-p.r-29,x))}" y="${Math.max(15,y-12)}" text-anchor="middle">B/E</text></g>`;});
+  const dot=(c,cls,label)=>`<circle class="${cls}" cx="${X(c.price)}" cy="${Y(c.profit)}" r="5.5"><title>${esc(label)} · ${esc(inr(c.price))} · ${esc(inrc(c.profit))}</title></circle>`;
+  svg+=dot(best,'lab-best','Best forecast')+dot(selected,'lab-current','Your price');
+  svg+=`<text class="lab-axis" x="${(p.l+w-p.r)/2}" y="${h-5}" text-anchor="middle">Selling price per unit</text><text class="lab-axis" x="${p.l}" y="14">Monthly profit</text></svg>`;
+  return {svg,crossings};
+}
+function mentorPanel(s,r,tips) {
+  const portrait=`<svg viewBox="0 0 40 44" shape-rendering="crispEdges" aria-hidden="true"><path fill="#30243b" d="M9 9h22v22H9zM5 34h30v10H5z"/><path fill="#59364e" d="M10 5h18v3h4v18h-5V13H12v13H8V10h2z"/><path fill="#e9ae8d" d="M13 12h15v13h-3v4H15v-4h-3V15h1z"/><path fill="#694256" d="M10 10h19v5h-6v-3h-5v4h-8z"/><path fill="#42324e" d="M12 17h7v5h-7zm9 0h7v5h-7zm-2 1h3v2h-3z"/><path fill="#f8d9bc" d="M14 18h3v2h-3zm9 0h3v2h-3z"/><path fill="#c97979" d="M18 25h5v1h-5z"/><path fill="#e9ae8d" d="M17 28h8v5h-8z"/><path fill="#a77bd0" d="M8 34l8-4 5 5 5-5 8 4v10H8z"/><path fill="#f3b6d3" d="M16 30l5 5-3 5-5-8zm10 0-5 5 3 5 5-8z"/></svg>`;
+  const signals=[['Cash cushion',r.cash<0?'Critical':r.cash<250000?'Narrowing':'Available',r.cash<0?'bad':r.cash<250000?'warn':'good'],['Capacity',r.lostSales>25?'Under pressure':'In range',r.lostSales>25?'warn':'good'],['Team morale',r.moraleDelta < -3?'Falling':r.moraleDelta>0?'Improving':'Steady',r.moraleDelta < -3?'warn':'info']];
+  const labels={bad:'Urgent concern',warn:'Worth watching',good:'Positive signal',info:'Reflection'};
+  return `<div class="mentor-profile"><div class="mentor-portrait">${portrait}</div><div><small>FOUNDER ADVISOR</small><b>Mentor Meera</b></div></div><div class="mentor-advice"><p class="mentor-heading">Meera’s read</p>${tips.map(t=>`<article class="mentor-tip ${t.tone}"><small>${labels[t.tone]||'Reflection'}</small><p>${esc(t.text)}</p></article>`).join('')}</div><div class="mentor-signals"><p class="mentor-heading">Plan signals</p>${signals.map(([name,value,tone])=>`<div><span>${name}</span><b class="${tone}">${value}</b></div>`).join('')}</div>`;
+}
+function forecastDashboard(s,r) {
+  const num=n=>Math.round(n).toLocaleString('en-IN'), scale=Math.max(1,r.demand,r.capacity);
+  const costs=[['Production',r.cogs,'#a89bea'],['Payroll',r.salaries,'#e68eb7'],['Rent',r.rent,'#efc580'],['Marketing',r.marketing,'#75cdb4'],['Hiring / exits',r.oneoff,'#85b9e4'],['CA fees',r.accountantFee,'#d0a3ec'],['Loan',r.loanPayment,'#f39b86']].filter(c=>c[1]>0);
+  const total=Math.max(1,r.expenses);
+  const bar=(label,value,width,cls)=>`<div class="fc-bar-row"><span>${label}</span><b>${num(value)}</b><i class="fc-track"><em class="${cls}" style="width:${width}%"></em></i></div>`;
+  return `<div class="fc-section"><div class="fc-section-title"><b>Demand &amp; capacity</b><small>${num(r.unitsSold)} units sold</small></div>${bar('Buyers want',r.demand,100*r.demand/scale,'fc-demand')}${bar('You can make',r.capacity,100*r.capacity/scale,'fc-capacity')}${r.lostSales?`<p class="fc-alert">${num(r.lostSales)} buyers may go unserved.</p>`:''}${r.bulkUnits?`<p class="fc-note">Bulk order · ${num(r.bulkUnits)} units at ${inr(r.bulkPrice)}</p>`:''}</div>
+  <div class="fc-section"><div class="fc-section-title"><b>Money flow</b><small>Monthly forecast</small></div><div class="fc-money"><span>Revenue <b>${inrc(r.revenue)}</b></span><span>Expenses <b>${inrc(r.expenses)}</b></span></div><div class="fc-stack" aria-label="Expense breakdown">${costs.map(c=>`<i style="width:${100*c[1]/total}%;background:${c[2]}" title="${c[0]} ${inrc(c[1])}"></i>`).join('')}</div><div class="fc-costs">${costs.map(c=>`<span><i style="background:${c[2]}"></i>${c[0]} <b>${inrc(c[1])}</b></span>`).join('')}</div>${s.website?`<p class="fc-note">Online orders · ${num(r.onlineUnits)} · ${inrc(r.onlineRevenue)}</p>`:''}${s.accountant?`<p class="fc-note">CA verified profit · <b>${inrc(r.profit)}</b></p>`:''}</div>
+  <div class="fc-outlook"><div><small>Cash after month</small><b class="${r.cash<0?'fc-negative':''}">${inrc(r.cash)}</b></div><div><small>Team morale</small><b>${Math.round(s.morale)} → ${Math.round(r.morale)}</b><i class="fc-morale"><em style="width:${r.morale}%"></em></i></div></div>`;
+}
 function live() {
   const s = G.state, E = Engine, d = G.dec, r = E.preview(s, d), L = E.limitsFor(s);
   $('#out-price').textContent = inr(d.price);
@@ -420,34 +493,31 @@ function live() {
   $('#btn-hire-minus').disabled = d.hires <= L.hireMin; $('#btn-hire-plus').disabled = d.hires >= L.hireMax;
   $('#out-mkt').textContent = inr(d.marketing);
   $('#hint-mkt').textContent = `Awareness ${pct(s.awareness)} → ${pct(r.awareness)}. Awareness fades about 8% a month without ads.`;
+  $('#viz-price').setAttribute('transform',`translate(${89+68*(d.price-C.limits.priceMin)/(C.limits.priceMax-C.limits.priceMin)} 0)`);
+  $('#viz-price-label').textContent=d.price<C.refPrice?'Below reference':d.price>C.refPrice?'Above reference':'Reference price';
+  $('#viz-team').innerHTML=Array.from({length:Math.min(6,r.employees)},(_,i)=>`<g transform="translate(${10+i*27} 0)"><path fill="#352b4b" d="M3 58h23v5H3z"/><path fill="#f1c4a0" d="M7 17h14v15H7z"/><path fill="#654667" d="M5 13h18v8H5z"/><path fill="${i>=s.employees?'#86dec1':'#a8a9f3'}" d="M5 33h18v17H5z"/><path fill="#695b8e" d="M7 50h6v9H7zm9 0h6v9h-6z"/></g>`).join('');
+  $('#viz-team-label').textContent=`${r.employees} ${r.employees===1?'person':'people'}`;
+  $('#viz-awareness').setAttribute('stroke-dasharray',`${Math.max(0,Math.min(1,r.awareness))*138.23} 139`);
+  $('#viz-awareness-label').textContent=`${pct(s.awareness)} → ${pct(r.awareness)}`;
   updateRunway(s, r);
   renderLoan(s);
   renderCrew(s);
   // forecast
-  const row = (k, v, cls) => `<div class="fr ${cls || ''}"><span>${k}</span><b>${v}</b></div>`;
-  $('#forecast').innerHTML = row('Buyers want', r.demand.toLocaleString('en-IN')) + row('You can make', r.capacity.toLocaleString('en-IN'), r.capacity < r.demand ? 'warn' : '') +
-    row('Units sold', r.unitsSold.toLocaleString('en-IN') + (r.lostSales > 0 ? ` <small>(${r.lostSales.toLocaleString('en-IN')} lost)</small>` : '')) +
-    (r.bulkUnits ? row('Bulk order', `${r.bulkUnits} at ${inr(r.bulkPrice)}`) : '') +
-    row('Revenue', inrc(r.revenue)) + (s.website ? row('Online orders', `${r.onlineUnits} · ${inrc(r.onlineRevenue)}`,'good') : '') + row('Payroll', inrc(r.salaries)) + (r.loanPayment ? row('Bank repayment', '-' + inrc(r.loanPayment), 'warn') : '') + row('Expenses', inrc(r.expenses)) + (s.accountant ? row('Profit · CA verified', inrc(r.profit), r.profit >= 0 ? 'good' : 'bad') : '') +
-    row('Cash after', inrc(r.cash), r.cash < 0 ? 'bad' : r.cash < 300000 ? 'warn' : '') + row('Morale', `${Math.round(s.morale)} → ${Math.round(r.morale)}`, r.moraleDelta < -3 ? 'warn' : '');
+  $('#forecast').innerHTML = forecastDashboard(s,r);
   // Price lab: show the full projected profit curve with current and best-price markers.
   const cur = E.priceCurve(s, d);
   const best = cur.reduce((a, c) => (c.profit > a.profit ? c : a), cur[0]);
   const selected = cur.find(c => c.price === d.price) || cur.reduce((a, c) => Math.abs(c.price - d.price) < Math.abs(a.price - d.price) ? c : a, cur[0]);
-  const prices = new Set(cur.filter((c, i) => i % 5 === 0 || i === cur.length - 1).map(c => c.price));
-  prices.add(selected.price); prices.add(best.price);
-  const points = [...prices].sort((a, b) => a - b).map(price => cur.find(c => c.price === price)).filter(Boolean);
-  const labels = points.map(c => inr(c.price));
-  const markers = selected.price === best.price
-    ? [{ label: inr(selected.price), value: selected.profit, color: 'tang', line: true, name: 'Selected · best price' }]
-    : [{ label: inr(selected.price), value: selected.profit, color: 'tang', line: true, name: 'Your price' }, { label: inr(best.price), value: best.profit, color: 'mint', name: 'Best forecast' }];
-  $('#curve-chart').innerHTML = Charts.svg({ title: 'Projected monthly profit at each price', labels, fmt: v => inrc(Math.round(v)), zero: true, h: 208, markers, series: [{ kind: 'area', color: 'violet', values: points.map(c => c.profit), name: 'Projected profit', noLabel: true }] });
+  const lab=priceLabChart(cur,selected,best);
+  $('#curve-chart').innerHTML = lab.svg + `<div class="lab-legend"><span><i class="lab-key-profit"></i>Profit</span><span><i class="lab-key-loss"></i>Loss</span><span><i class="lab-key-current"></i>Your price</span><span><i class="lab-key-best"></i>Best price</span><span><i class="lab-key-break"></i>Break-even</span></div>`;
   $('#curve-point-count').textContent = `${cur.length} price points`;
-  $('#curve-cap').innerHTML = `<div class="curve-stat"><span><i class="current-key"></i>Your price · ${inr(selected.price)}</span><b>${inrc(selected.profit)}</b><small>${selected.sold.toLocaleString('en-IN')} units · ${inrc(selected.revenue)} revenue</small></div><div class="curve-stat"><span><i class="best-key"></i>Best forecast · ${inr(best.price)}</span><b>${inrc(best.profit)}</b><small>${best.sold.toLocaleString('en-IN')} units · ${inrc(best.revenue)} revenue</small></div>`;
+  const be=lab.crossings.length ? `Approx. ${lab.crossings.map(v=>inr(Math.round(v))).join(' / ')}` : cur.every(c=>c.profit>=0) ? 'Entire range' : 'Not reached';
+  const beNote=lab.crossings.length ? 'Where monthly profit crosses ₹0. Check the forecast at the price you select.' : cur.every(c=>c.profit>=0) ? 'Every sampled price covers monthly costs.' : 'No sampled price covers monthly costs under this plan.';
+  $('#curve-cap').innerHTML = `<div class="curve-stat"><span><i class="current-key"></i>Your price · ${inr(selected.price)}</span><b>${inrc(selected.profit)}</b><small>${selected.sold.toLocaleString('en-IN')} units · ${inrc(selected.revenue)} revenue</small></div><div class="curve-stat"><span><i class="best-key"></i>Best forecast · ${inr(best.price)}</span><b>${inrc(best.profit)}</b><small>${best.sold.toLocaleString('en-IN')} units · ${inrc(best.revenue)} revenue</small></div><div class="curve-stat lab-break-stat"><span><i class="lab-key-break"></i>Break-even price</span><b>${be}</b><small>${beNote} Monthly costs include payroll, rent, ads and any scheduled repayment.</small></div>`;
   $('#curve-box').hidden = !s.accountant; $('#forecast-locked').hidden = !!s.accountant;
   // advisor
   const tips = E.advice(s, d);
-  $('#advisor').innerHTML = `<div class="av" aria-hidden="true">M</div><div class="tips"><b>Mentor Meera</b>${tips.map(t => `<p class="tip ${t.tone}">${esc(t.text)}</p>`).join('')}</div>`;
+  $('#advisor').innerHTML = mentorPanel(s,r,tips);
   renderManagement(s); renderLoan(s);
 }
 
@@ -598,6 +668,28 @@ function boot(data) {
   const reducedMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (gameCursor && finePointer && !reducedMotion) {
     let cursorFrame = 0, pointerPoint = null;
+    const sparkLayer=$('#cursor-sparkles'), motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+    const particles=sparkLayer && typeof Element.prototype.animate==='function' ? Array.from({length:32},()=>{
+      const node=document.createElement('i'); node.className='cursor-particle'; sparkLayer.appendChild(node); return node;
+    }) : [];
+    const sparkColors=['#ffe6aa','#ff9fc8','#c5a6ff','#a2ead9'];
+    let particleIndex=0, lastSpark=null;
+    function spark(x,y,dx,dy,burst=false) {
+      if(!particles.length || motionPreference.matches) return;
+      const node=particles[particleIndex++%particles.length];
+      if(node._sparkAnimation) node._sparkAnimation.cancel();
+      const size=4+Math.random()*7;
+      node.className='cursor-particle'+(Math.random()<.35?' shard':'');
+      node.style.setProperty('--spark-size',`${size}px`);
+      node.style.setProperty('--spark-color',sparkColors[Math.floor(Math.random()*sparkColors.length)]);
+      const side=(Math.random()-.5)*(burst?70:24), travel=burst?12+Math.random()*36:8+Math.random()*19;
+      const tx=dx*travel-dy*side, ty=dy*travel+dx*side;
+      node._sparkAnimation=node.animate([
+        {transform:`translate3d(${x}px,${y}px,0) scale(1)`,opacity:1},
+        {transform:`translate3d(${x+tx*.45}px,${y+ty*.45}px,0) scale(.85)`,opacity:.9,offset:.45},
+        {transform:`translate3d(${x+tx}px,${y+ty}px,0) scale(.15)`,opacity:0}
+      ],{duration:burst?550:420,easing:'cubic-bezier(.12,.65,.35,1)'});
+    }
     const drawCursor = () => {
       cursorFrame = 0;
       if (!pointerPoint) return;
@@ -606,18 +698,33 @@ function boot(data) {
     };
     document.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
+      if(!lastSpark) lastSpark={x:e.clientX,y:e.clientY};
+      const dx=e.clientX-lastSpark.x, dy=e.clientY-lastSpark.y, distance=Math.hypot(dx,dy);
+      if(distance>=9){
+        const ux=dx/distance, uy=dy/distance, steps=Math.min(4,Math.floor(distance/9));
+        for(let i=1;i<=steps;i++){
+          const t=i/steps;
+          spark(lastSpark.x+dx*t+5,lastSpark.y+dy*t+8,-ux,-uy);
+        }
+        gameCursor.style.setProperty('--cursor-tilt',`${Math.max(-8,Math.min(8,ux*8))}deg`);
+        lastSpark={x:e.clientX,y:e.clientY};
+      }
       pointerPoint = { x: e.clientX, y: e.clientY };
       document.body.classList.add('has-game-cursor');
       gameCursor.classList.remove('offscreen');
       if (!cursorFrame) cursorFrame = requestAnimationFrame(drawCursor);
     }, { passive: true });
+    document.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='touch') return;
+      for(let i=0;i<9;i++){const angle=i*Math.PI*2/9; spark(e.clientX+3,e.clientY+3,Math.cos(angle),Math.sin(angle),true);}
+    },{passive:true});
     document.addEventListener('pointerover', e => {
       const target = e.target.closest?.('button,a,[role="button"],.difficulty-card,input[type="range"],select');
       const textTarget = e.target.closest?.('input:not([type="range"]):not([type="radio"]):not([type="checkbox"]),textarea,[contenteditable="true"]');
       gameCursor.classList.toggle('is-action', !!target);
       gameCursor.classList.toggle('is-text', !!textTarget);
     }, true);
-    window.addEventListener('pointerleave', () => gameCursor.classList.add('offscreen'));
+    window.addEventListener('pointerleave', () => { gameCursor.classList.add('offscreen'); lastSpark=null; });
     window.addEventListener('pointerenter', () => gameCursor.classList.remove('offscreen'));
   }
   const titleScene = $('.title-office-scene');
